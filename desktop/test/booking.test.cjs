@@ -104,14 +104,57 @@ test('waits for an accepted order to appear as an active permit', async () => {
   assert.equal(client.pendingOrderId, undefined);
 });
 
-test('does not create a second order while the first remains pending', async () => {
+test('allows an immediate new booking while the previous order remains unconfirmed', async () => {
+  let acquisitions = 0;
+  const keys = [];
+  const { client } = clientWith({
+    acquirePermit: async (id, fields, key) => {
+      keys.push(key); acquisitions++; return { orderId: `order-${acquisitions}` };
+    }
+  });
+  const result = await bookTieto(client, { plateNumber: 'AB12345', now });
+  assert.equal(result.state, 'pending');
+  assert.notEqual(result.bookingBlocked, true);
+  assert.match(result.message, /try booking again now.*duplicate/);
+  assert.equal((await bookTieto(client, { plateNumber: 'AB12345', now })).state, 'pending');
+  assert.equal(acquisitions, 2);
+  assert.notEqual(keys[0], keys[1]);
+  assert.equal(client.pendingOrderId, 'order-2');
+});
+
+test('retries unresolved and legacy attempts immediately and after five minutes', async () => {
+  for (const age of [0, 5 * 60 * 1000, 5 * 60 * 1000 + 1, 24 * 60 * 60 * 1000]) {
+    for (const guard of [{ pendingOrderId: 'old-order' }, { uncertainAcquisition: true }]) {
+      const { client, calls } = clientWith({
+        ...guard,
+        bookingAttempt: { startedAt: now.getTime() - age, date: osloDate(now),
+          plateNumber: 'AB12345', previousPermitKeys: [] }
+      });
+      assert.equal((await bookTieto(client, { plateNumber: 'AB12345', now })).state, 'booked');
+      assert.equal(calls.filter(call => Array.isArray(call) && call[0] === 'acquire').length, 1);
+      assert.equal(client.pendingOrderId, undefined);
+      assert.equal(client.uncertainAcquisition, false);
+    }
+  }
+  const { client } = clientWith({ pendingOrderId: 'legacy-order' });
+  assert.equal((await bookTieto(client, { plateNumber: 'AB12345', now })).state, 'booked');
+});
+
+test('an explicit retry after a lost response sends a new request, not an automatic retry', async () => {
   let acquisitions = 0;
   const { client } = clientWith({
-    acquirePermit: async () => { acquisitions++; return { orderId: 'order-1' }; }
+    acquirePermit: async () => {
+      acquisitions++;
+      if (acquisitions === 1) throw new Error('connection lost');
+      return { permit: { name: 'Tieto Booking Sluppen P40', expiresAt: '2026-09-25T20:30:00Z' } };
+    }
   });
-  assert.equal((await bookTieto(client, { plateNumber: 'AB12345', now })).state, 'pending');
-  assert.equal((await bookTieto(client, { plateNumber: 'AB12345', now })).state, 'pending');
+  const result = await bookTieto(client, { plateNumber: 'AB12345', now });
+  assert.equal(result.state, 'unknown');
+  assert.notEqual(result.bookingBlocked, true);
   assert.equal(acquisitions, 1);
+  assert.equal((await bookTieto(client, { plateNumber: 'AB12345', now })).state, 'booked');
+  assert.equal(acquisitions, 2);
 });
 
 test('a delayed completed permit retires yesterday’s saved order and permits a new day booking', async () => {
@@ -150,10 +193,24 @@ test('old or unrelated expired permits do not erase an unresolved attempt', asyn
   for (const unmatched of [oldPermit, { ...oldPermit, validFrom: '2026-09-25T08:30:00Z',
     expiresAt: '2026-09-25T20:30:00Z', formFields: [{ name: 'plate_number_1', value: 'CD67890' }] }]) {
     permits = [unmatched];
-    assert.equal((await bookTieto(client, { plateNumber: 'AB12345', now: tomorrow })).state, 'pending');
+    assert.equal(await reconcileBookingAttempt(client, permits, { plateNumber: 'AB12345', now: tomorrow }), false);
     assert.equal(client.pendingOrderId, 'order-1');
   }
   assert.equal(calls.filter(call => call === 'catalog').length, 1);
+});
+
+test('an unresolved order still respects active permits and availability checks', async () => {
+  for (const overrides of [
+    { getMyPermits: async () => [{ name: 'Tieto Booking Sluppen P40',
+      validFrom: '2026-09-25T08:00:00Z', expiresAt: '2026-09-25T20:00:00Z',
+      formFields: [{ name: 'plate_number_1', value: 'AB12345' }] }] },
+    { getTietoVariants: async () => [{ ...variant, priceCents: 100 }] },
+    { getTietoVariants: async () => [{ ...variant, availability: { inStock: false } }] }
+  ]) {
+    const { client, calls } = clientWith({ pendingOrderId: 'old-order', ...overrides });
+    assert.notEqual((await bookTieto(client, { plateNumber: 'AB12345', now })).state, 'booked');
+    assert.equal(calls.some(call => Array.isArray(call) && call[0] === 'acquire'), false);
+  }
 });
 
 test('concurrent taps share the acquisition and a permit check cannot erase its running guard', async () => {

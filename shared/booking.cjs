@@ -46,10 +46,10 @@ async function reconcileBookingAttempt(client, permits, { plateNumber, now = new
 }
 
 function unresolvedBookingState(client) {
-  if (client.pendingOrderId) return { state: 'pending', bookingBlocked: true,
-    message: 'A previous Tieto P40 order is unconfirmed. Check it in SmartPark, then check permits again. No new booking was sent.' };
-  if (client.uncertainAcquisition) return { state: 'unknown', bookingBlocked: true,
-    message: 'A previous booking request has an uncertain outcome. Check SmartPark before trying again. No new booking was sent.' };
+  if (client.pendingOrderId) return { state: 'pending',
+    message: 'A previous Tieto P40 order is unconfirmed. You can try booking again now; a late confirmation could create a duplicate.' };
+  if (client.uncertainAcquisition) return { state: 'unknown',
+    message: 'A previous booking request has an uncertain outcome. You can try booking again now; a late confirmation could create a duplicate.' };
   return null;
 }
 
@@ -180,10 +180,9 @@ async function runBooking(client, { plateNumber, now = new Date() } = {}) {
     return state;
   }
   if (state.state !== 'missing') return state;
-  const unresolved = unresolvedBookingState(client);
-  if (unresolved) return unresolved;
   const prepared = await prepareTieto(client, permits, plateNumber, now);
   if (prepared.state !== 'ready') return prepared;
+  if (client.pendingOrderId || client.uncertainAcquisition) await clearBookingAttempt(client);
 
   // Acquisition keeps one idempotency key; only an explicit auth rejection permits a retry.
   // If its response is lost, read the permit list before reporting uncertainty.
@@ -211,8 +210,8 @@ async function runBooking(client, { plateNumber, now = new Date() } = {}) {
       await clearBookingAttempt(client);
       return after;
     }
-    return { state: 'unknown', bookingBlocked: true,
-      message: `Booking outcome is uncertain: ${error.message} Check SmartPark before trying again.` };
+    return { state: 'unknown',
+      message: `Booking outcome is uncertain: ${error.message} You can try booking again now; a late confirmation could create a duplicate.` };
   }
   if (acquired.orderId) {
     client.pendingOrderId = acquired.orderId;
@@ -223,12 +222,12 @@ async function runBooking(client, { plateNumber, now = new Date() } = {}) {
       await clearBookingAttempt(client);
       return after;
     }
-    return { state: 'pending', bookingBlocked: true,
-      message: 'SmartPark accepted the order but has not yet confirmed the permit. Check permits again shortly; do not book again.' };
+    return { state: 'pending',
+      message: 'SmartPark accepted the order but has not yet confirmed the permit. You can try booking again now; a late confirmation could create a duplicate.' };
   }
   if (!acquired.permit || String(acquired.permit.name || '').trim().toLowerCase() !== TARGET) {
-    return { state: 'unknown', bookingBlocked: true,
-      message: 'SmartPark did not confirm the Tieto permit. Check SmartPark before trying again.' };
+    return { state: 'unknown',
+      message: 'SmartPark did not confirm the Tieto permit. You can try booking again now; a late confirmation could create a duplicate.' };
   }
   await clearBookingAttempt(client);
   const end = Date.parse(acquired.permit.expiresAt);

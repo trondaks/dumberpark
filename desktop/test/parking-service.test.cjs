@@ -35,13 +35,14 @@ test('a normal permit read clears a completed legacy order instead of carrying i
   assert.equal(saved, 1);
 });
 
-test('an unresolved order is reported during permit checks instead of prompting an impossible booking', async () => {
+test('an unresolved order is reported during permit checks without blocking a retry', async () => {
   const client = { token: 'test-token', pendingOrderId: 'unconfirmed-order', getMyPermits: async () => [] };
   const service = new ParkingService(client);
   await service.addVehicle('AB12345');
   const result = await service.checkPermit();
   assert.equal(result.state, 'pending');
-  assert.match(result.message, /unconfirmed.*No new booking was sent/);
+  assert.match(result.message, /unconfirmed.*try booking again now.*duplicate/);
+  assert.notEqual(result.bookingBlocked, true);
   assert.equal(client.pendingOrderId, 'unconfirmed-order');
 });
 
