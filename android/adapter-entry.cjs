@@ -88,6 +88,7 @@ window.dumbPark = {
   addVehicle: plate => service.addVehicle(plate),
   selectVehicle: plate => service.selectVehicle(plate),
   checkPermit: () => service.checkPermit(),
+  clearStatusAndRefresh: () => service.clearStatusAndRefresh(),
   async requestCode(phone) {
     if (!/^\+?[0-9 ]{8,16}$/.test(phone)) throw new Error('Enter a valid phone number.');
     pendingPhone = phone;

@@ -167,6 +167,11 @@ app.whenReady().then(async () => {
     return parkingService.checkPermit();
   });
 
+  ipcMain.handle('clear-status-and-refresh', async event => {
+    fromDashboard(event);
+    return parkingService.clearStatusAndRefresh();
+  });
+
   ipcMain.handle('request-code', async (event, phoneNumber) => {
     fromDashboard(event);
     if (typeof phoneNumber !== 'string' || !/^\+?[0-9 ]{8,16}$/.test(phoneNumber)) {

@@ -1,7 +1,7 @@
 'use strict';
 
 const { assessMobilePermits, assessVehiclePermit, plateFromPermits, validPlate, bookTieto,
-  reconcileBookingAttempt, unresolvedBookingState } = require('./booking.cjs');
+  reconcileBookingAttempt, unresolvedBookingState, resetBookingStatus } = require('./booking.cjs');
 const { emptyVehicles, addVehicle, selectVehicle } = require('./vehicles.cjs');
 const { SessionExpiredError } = require('./mobile.cjs');
 
@@ -43,6 +43,15 @@ class ParkingService {
       if (error instanceof SessionExpiredError) return { state: 'needs-sign-in', message: error.message };
       return { state: 'error', message: `Booking stopped: ${error.message}` };
     }
+  }
+
+  async clearStatusAndRefresh() {
+    try {
+      await resetBookingStatus(this.client);
+    } catch (error) {
+      return { state: 'error', message: `Could not clear local booking status: ${error.message}` };
+    }
+    return this.checkPermit();
   }
 
   async checkPermit() {

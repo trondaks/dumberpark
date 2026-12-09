@@ -13,6 +13,7 @@ let reminderStatusRequest = 0;
 function updateRefreshButton() {
   $('refresh-status').disabled = !signedInToSmartPark || bookingInProgress ||
     displayedResult?.state === 'checking' || window.dumbPark.capabilities?.canSignIn === false;
+  $('clear-status').disabled = $('refresh-status').disabled;
 }
 
 function showResult(result) {
@@ -72,11 +73,12 @@ function focusCallToAction(unverified = false) {
     : `⚠ Your previous Tieto P40 booking has expired. ${prompt}` };
 }
 
-async function refreshPermit({ keepCallToAction = false } = {}) {
+async function refreshPermit({ keepCallToAction = false, clearLocalStatus = false } = {}) {
   const request = ++statusRequest;
   if (!keepCallToAction) showResult({ state: 'checking', message: 'Checking your parking status…' });
   try {
-    const result = await window.dumbPark.checkPermit();
+    const result = await (clearLocalStatus
+      ? window.dumbPark.clearStatusAndRefresh() : window.dumbPark.checkPermit());
     if (request === statusRequest) {
       showResult(keepCallToAction && result.state === 'unknown' && !result.bookingBlocked ? focusCallToAction(true) : result);
     }
@@ -105,6 +107,11 @@ async function checkPermitOnFocus() {
 $('refresh-status').addEventListener('click', async () => {
   if ($('refresh-status').disabled) return;
   await refreshPermit();
+});
+
+$('clear-status').addEventListener('click', async () => {
+  if ($('clear-status').disabled) return;
+  await refreshPermit({ clearLocalStatus: true });
 });
 
 $('show-add-vehicle').addEventListener('click', () => {

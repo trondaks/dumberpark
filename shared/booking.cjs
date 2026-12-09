@@ -18,6 +18,13 @@ async function clearBookingAttempt(client) {
   await client.persistSession?.();
 }
 
+async function resetBookingStatus(client) {
+  if (bookingsInFlight.has(client)) {
+    throw new Error('A booking is still running. Wait for it to finish before clearing local status.');
+  }
+  await clearBookingAttempt(client);
+}
+
 async function reconcileBookingAttempt(client, permits, { plateNumber, now = new Date(), fromBooking = false } = {}) {
   if ((!client.pendingOrderId && !client.uncertainAcquisition) ||
       (!fromBooking && bookingsInFlight.has(client))) return false;
@@ -236,4 +243,4 @@ async function runBooking(client, { plateNumber, now = new Date() } = {}) {
 }
 
 module.exports = { osloDate, assessMobilePermits, assessVehiclePermit, plateFromPermits, validPlate,
-  bookTieto, reconcileBookingAttempt, unresolvedBookingState };
+  bookTieto, reconcileBookingAttempt, unresolvedBookingState, resetBookingStatus };

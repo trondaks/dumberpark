@@ -63,3 +63,49 @@ test('shared service reads the active permit without purchasing', async () => {
   assert.equal((await service.atWork('AB12345')).state, 'active');
   assert.equal(reads, 2);
 });
+
+test('clearing local status persists cleared flags before retrieving current permits', async () => {
+  for (const active of [false, true]) {
+    const calls = [];
+    const client = { token: 'test-token', refreshToken: 'refresh-token', pendingOrderId: 'old-order',
+      uncertainAcquisition: true, bookingAttempt: { startedAt: 1 },
+      persistSession: async () => {
+        assert.equal(client.pendingOrderId, undefined);
+        assert.equal(client.uncertainAcquisition, false);
+        assert.equal(client.bookingAttempt, undefined);
+        calls.push('save');
+      },
+      getMyPermits: async () => {
+        calls.push('read');
+        return active ? [{ name: 'Tieto Booking Sluppen P40', expiresAt: '2099-01-01T00:00:00Z',
+          formFields: [{ name: 'plate_number_1', value: 'AB12345' }] }] : [];
+      }
+    };
+    const service = new ParkingService(client);
+    await service.addVehicle('AB12345');
+    assert.equal((await service.checkPermit()).state, active ? 'active' : 'pending');
+    calls.length = 0;
+    const result = await service.clearStatusAndRefresh();
+    assert.equal(result.state, active ? 'active' : 'missing');
+    assert.deepEqual(calls, ['save', 'read']);
+    assert.equal(client.token, 'test-token');
+    assert.equal(client.refreshToken, 'refresh-token');
+    assert.equal(service.vehicles.selectedPlate, 'AB12345');
+  }
+});
+
+test('clearing local status reports persistence and SmartPark failures explicitly', async () => {
+  const client = { token: 'test-token', pendingOrderId: 'old-order',
+    persistSession: async () => { throw new Error('Storage failed'); },
+    getMyPermits: async () => { throw new Error('Network unavailable'); }
+  };
+  const service = new ParkingService(client);
+  const failedSave = await service.clearStatusAndRefresh();
+  assert.equal(failedSave.state, 'error');
+  assert.match(failedSave.message, /Storage failed/);
+  client.persistSession = async () => {};
+  const failedRead = await service.clearStatusAndRefresh();
+  assert.equal(failedRead.state, 'unknown');
+  assert.match(failedRead.message, /Network unavailable/);
+  assert.equal(client.pendingOrderId, undefined);
+});

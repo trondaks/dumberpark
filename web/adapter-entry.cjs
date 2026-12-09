@@ -34,6 +34,7 @@ window.dumbPark = {
   addVehicle: plate => service.addVehicle(plate),
   selectVehicle: plate => service.selectVehicle(plate),
   checkPermit: () => service.checkPermit(),
+  clearStatusAndRefresh: () => service.clearStatusAndRefresh(),
   requestCode: async () => { throw new Error('SmartPark does not provide a web verification callback for this site.'); },
   verifyCode: async () => { throw new Error('Web sign-in is unavailable.'); },
   signOut: async () => {

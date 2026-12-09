@@ -2,7 +2,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { bookTieto, osloDate, assessVehiclePermit, assessMobilePermits, reconcileBookingAttempt } = require('../../shared/booking.cjs');
+const { bookTieto, osloDate, assessVehiclePermit, assessMobilePermits, reconcileBookingAttempt,
+  resetBookingStatus } = require('../../shared/booking.cjs');
 const { SessionExpiredError } = require('../../shared/mobile.cjs');
 
 const now = new Date('2026-09-25T08:30:00Z');
@@ -122,7 +123,7 @@ test('allows an immediate new booking while the previous order remains unconfirm
   assert.equal(client.pendingOrderId, 'order-2');
 });
 
-test('retries unresolved and legacy attempts immediately and after five minutes', async () => {
+test('retries unresolved and legacy attempts immediately and after 30 seconds', async () => {
   for (const age of [0, 5 * 60 * 1000, 5 * 60 * 1000 + 1, 24 * 60 * 60 * 1000]) {
     for (const guard of [{ pendingOrderId: 'old-order' }, { uncertainAcquisition: true }]) {
       const { client, calls } = clientWith({
@@ -228,6 +229,8 @@ test('concurrent taps share the acquisition and a permit check cannot erase its 
   assert.equal(await reconcileBookingAttempt(client, [{ name: 'Tieto Booking Sluppen P40',
     validFrom: '2026-09-25T08:30:00Z', expiresAt: '2026-09-25T20:30:00Z',
     formFields: [{ name: 'plate_number_1', value: 'AB12345' }] }], { plateNumber: 'AB12345', now }), false);
+  assert.equal(client.uncertainAcquisition, true);
+  await assert.rejects(resetBookingStatus(client), /booking is still running/);
   assert.equal(client.uncertainAcquisition, true);
   finish({ permit: { name: 'Tieto Booking Sluppen P40', expiresAt: '2026-09-25T20:30:00Z' } });
   assert.equal((await first).state, 'booked');

@@ -129,7 +129,7 @@ public final class MainActivity extends Activity {
         else if (enabled && !notifications) message = "Enabled, but Android is blocking notifications. Check Android settings.";
         else if (enabled && ArrivalGeofences.needsRecovery(this)) message = "Enabled, but geofence registration needs recovery. Tap Re-arm reminders.";
         else if (enabled && restricted) message = "Enabled, but Android restricts background activity. Check battery settings.";
-        else if (enabled) message = "Enabled: 200 m around the lot and office, after five minutes inside. See the last registration result below.";
+        else if (enabled) message = "Enabled: 200 m around the lot and office, after 30 seconds inside. See the last registration result below.";
         else if (pending) message = "Finish the permission setup to turn on arrival reminders.";
         else message = "Arrival reminders are off.";
         return new JSONObject().put("enabled", available && permissions && enabled)
@@ -177,7 +177,7 @@ public final class MainActivity extends Activity {
                 requestPermissions(new String[]{Manifest.permission.ACCESS_BACKGROUND_LOCATION}, ASK_BACKGROUND);
             } else {
                 new AlertDialog.Builder(this).setTitle("Allow location all the time")
-                    .setMessage("DumbPark only uses your location to remind you after five minutes near the parking lot or office. In Settings, open Location and choose Allow all the time.")
+                    .setMessage("DumbPark only uses your location to remind you after 30 seconds near the parking lot or office. In Settings, open Location and choose Allow all the time.")
                     .setPositiveButton("Open settings", (dialog, which) -> {
                         Intent settings = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                             Uri.parse("package:" + getPackageName()));

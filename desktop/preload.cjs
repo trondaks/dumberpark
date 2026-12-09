@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('dumbPark', {
   addVehicle: plateNumber => ipcRenderer.invoke('add-vehicle', plateNumber),
   selectVehicle: plateNumber => ipcRenderer.invoke('select-vehicle', plateNumber),
   checkPermit: () => ipcRenderer.invoke('check-permit'),
+  clearStatusAndRefresh: () => ipcRenderer.invoke('clear-status-and-refresh'),
   requestCode: phoneNumber => ipcRenderer.invoke('request-code', phoneNumber),
   verifyCode: code => ipcRenderer.invoke('verify-code', code),
   signOut: () => ipcRenderer.invoke('sign-out'),

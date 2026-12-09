@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-function dashboard({ checkPermit, atWork, canSignIn = true }) {
+function dashboard({ checkPermit, clearStatusAndRefresh, atWork, canSignIn = true }) {
   const elements = new Map();
   const element = id => {
     if (!elements.has(id)) elements.set(id, {
@@ -19,7 +19,7 @@ function dashboard({ checkPermit, atWork, canSignIn = true }) {
   const callbacks = {};
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', '..', 'ui', 'renderer.js'), 'utf8'), {
     window: { dumbPark: {
-      capabilities: { canSignIn }, checkPermit, atWork,
+      capabilities: { canSignIn }, checkPermit, clearStatusAndRefresh, atWork,
       onSessionState: callback => { callbacks.session = callback; },
       onVehiclePlateState() {}, onDashboardFocus() {}, onLoginState() {}
     } },
@@ -27,6 +27,33 @@ function dashboard({ checkPermit, atWork, canSignIn = true }) {
   });
   return { element, callbacks };
 }
+
+test('clear status button clears local state and displays freshly retrieved status', async () => {
+    let clears = 0;
+    let finish;
+    const { element, callbacks } = dashboard({
+      checkPermit: async () => ({ state: 'pending', message: 'Previous order unconfirmed.' }),
+      clearStatusAndRefresh: () => {
+        clears++;
+        return new Promise(resolve => { finish = resolve; });
+      },
+      atWork: () => { assert.fail('Clearing status must not book'); }
+    });
+    callbacks.session({ signedIn: true });
+    await new Promise(setImmediate);
+    const button = element('clear-status');
+    assert.equal(button.disabled, false);
+    const refresh = button.listeners.click();
+    assert.equal(button.disabled, true);
+    assert.equal(element('refresh-status').disabled, true);
+    assert.equal(element('result').dataset.state, 'checking');
+    await button.listeners.click();
+    assert.equal(clears, 1);
+    finish({ state: 'missing', message: 'No current permit.' });
+    await refresh;
+    assert.equal(element('result').textContent, 'No current permit.');
+    assert.equal(button.disabled, false);
+});
 
 test('manual refresh fetches current SmartPark status without booking and prevents repeated clicks', async () => {
   let reads = 0;
