@@ -17,7 +17,7 @@ import java.util.Arrays;
 
 final class ArrivalGeofences {
     static final int RADIUS_METRES = 200;
-    static final int DWELL_MILLIS = 1 * 60 * 1000;
+    static final int DWELL_MILLIS = 30 * 1000;
     private static final String PREFS = "arrival-reminders";
     private ArrivalGeofences() {}
 
