@@ -10,12 +10,18 @@ let focusRefreshPending = false;
 let reminderState = { enabled: false, setupPending: false };
 let reminderStatusRequest = 0;
 
+function updateRefreshButton() {
+  $('refresh-status').disabled = !signedInToSmartPark || bookingInProgress ||
+    displayedResult?.state === 'checking' || window.dumbPark.capabilities?.canSignIn === false;
+}
+
 function showResult(result) {
   displayedResult = result;
   const state = result?.state || 'error';
   if (state === 'needs-sign-in') showSignedIn(false);
   $('result').dataset.state = state;
   $('result').textContent = result?.message || 'SmartPark did not return a booking status.';
+  updateRefreshButton();
   if (window.dumbPark.capabilities?.canSignIn !== false) {
     $('at-work').textContent = result?.bookingBlocked ? 'Check booking status'
       : state === 'checking' ? 'Checking…' : "I'm at work now";
@@ -36,6 +42,7 @@ function showSignedIn(signedIn) {
     $('at-work').textContent = 'Web booking unavailable';
   }
   $('sign-out').hidden = !signedIn;
+  updateRefreshButton();
 }
 
 function showVehicles(state) {
@@ -95,6 +102,11 @@ async function checkPermitOnFocus() {
   finally { focusRefreshPending = false; }
 }
 
+$('refresh-status').addEventListener('click', async () => {
+  if ($('refresh-status').disabled) return;
+  await refreshPermit();
+});
+
 $('show-add-vehicle').addEventListener('click', () => {
   const form = $('add-vehicle-form');
   form.hidden = !form.hidden;
@@ -149,6 +161,7 @@ async function bookOnArrival() {
   } finally {
     button.disabled = false;
     bookingInProgress = false;
+    updateRefreshButton();
   }
 }
 $('at-work').addEventListener('click', bookOnArrival);

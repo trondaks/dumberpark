@@ -65,6 +65,8 @@ When signed in, DumbPark checks for an active Tieto permit at startup and highli
 
 When the window regains focus or the laptop wakes, DumbPark checks the displayed permit's expiry immediately. An expired permit switches to the red booking prompt while the app checks SmartPark for a newer one.
 
+Click **Refresh SmartPark status** to fetch the latest permit status manually, including changes made in SmartPark itself. This also reconciles confirmed pending orders with DumbPark's saved state; it never books or cancels a permit. The button is available when signed in on Windows and Android and is disabled during a status check or booking.
+
 From 0.3.8, normal permit reads also retire a saved unresolved booking once SmartPark confirms the permit. Each new attempt saves its date, car and pre-existing permit identities in encrypted storage, allowing a later read to recognize its completed permit even after expiry. Old cached flags are reconciled when a current matching permit is found. Unresolved requests now display a duplicate-booking warning without blocking the booking button. Concurrent taps share one booking operation, and Android honors request deadlines while ignoring late native replies. A lost acquisition response is never automatically retried; another button press starts a new attempt after a fresh permit check.
 
 ## Tests
